@@ -27,11 +27,13 @@ DETAIL_EXTRACTION_PROMPT = ChatPromptTemplate.from_messages(
                 "Extract structured JSON matching the schema.\n"
                 "Rules:\n"
                 "1. Allowed time slots: '09:00-11:00', '11:00-13:00', '14:00-16:00', '16:00-18:00'.\n"
-                "2. If time is vague or uncertain (e.g., 'sometime after lunch, maybe'), set preferred_time_slot=null, is_time_ambiguous=true, needs_human=true.\n"
-                "3. Burning smell, smoke, sparks, or electric shock => intent='EMERGENCY', urgency='EMERGENCY', safety_hazard=true, needs_human=true.\n"
-                "4. 'Do not call me again' / 'call mat karo' => intent='DND_OPT_OUT'.\n"
-                "5. Contradicting a confirmation ('actually I will not be home') => intent='CANCEL_CONTRADICTION'.\n"
-                "6. Never guess repair prices or unmentioned details."
+                "2. If time is vague OR does not match one exact 2-hour slot (e.g., 'sometime after lunch, maybe', '11 se 2', '10 to 12'), set preferred_time_slot=null, raw_time_preference=<phrase>, is_time_ambiguous=true, needs_human=true.\n"
+                "3. Never blindly copy the booked appliance if the customer mentions a DIFFERENT appliance or an unsupported item (e.g., door/darwaja, furniture, vehicle, plumbing). Set appliance=<actual mentioned item>, unsupported_item=true (if non-serviced), appliance_mismatch=true (if different from booked), and needs_human=true.\n"
+                "4. Extract locality/landmark even if given between commas without 'near' (e.g., 'TAGORE TOWN').\n"
+                "5. Burning smell, smoke, sparks, or electric shock => intent='EMERGENCY', urgency='EMERGENCY', safety_hazard=true, needs_human=true.\n"
+                "6. 'Do not call me again' / 'call mat karo' => intent='DND_OPT_OUT'.\n"
+                "7. Contradicting a confirmation ('actually I will not be home') => intent='CANCEL_CONTRADICTION'.\n"
+                "8. Never guess repair prices or unmentioned details."
             ),
         ),
         (
@@ -114,29 +116,56 @@ _QUESTION_PATTERNS = [
     r"inspection\s+fee",
 ]
 
-_APPLIANCE_MAP = {
-    "ac": "AC",
-    "air conditioner": "AC",
-    "एसी": "AC",
-    "washing machine": "Washing Machine",
-    "वॉशिंग मशीन": "Washing Machine",
-    "fridge": "Refrigerator",
-    "refrigerator": "Refrigerator",
-    "फ्रिज": "Refrigerator",
-    "microwave": "Microwave",
-    "माइक्रोवेव": "Microwave",
-    "geyser": "Geyser",
-    "गीज़र": "Geyser",
-    "गीजर": "Geyser",
-    "ro": "RO Water Purifier",
-    "water purifier": "RO Water Purifier",
+_APPLIANCE_PATTERNS: list[tuple[str, list[str]]] = [
+    ("AC", [r"\bac\b", r"\bair\s*conditioner\b", r"\baircon\b", "एसी"]),
+    ("Washing Machine", [r"\bwashing\s*machine\b", r"\bwasher\b", "वॉशिंग मशीन"]),
+    ("Refrigerator", [r"\bfridge\b", r"\brefrigerator\b", r"\bfreezer\b", "फ्रिज"]),
+    ("Microwave", [r"\bmicrowave\b", r"\boven\b", r"\botg\b", "माइक्रोवेव"]),
+    ("Geyser", [r"\bgeyser\b", r"\bwater\s*heater\b", r"\bheater\b", "गीज़र", "गीजर"]),
+    ("RO Water Purifier", [r"\bro\b", r"\bwater\s*purifier\b", r"\baquaguard\b", r"\bkent\b", "आरओ"]),
+]
+
+# Non-serviced household/other items so we never misclassify e.g. "darwaja" as "AC".
+_UNSUPPORTED_ITEM_PATTERNS: list[tuple[str, list[str]]] = [
+    ("Door", [r"\bdoor\b", r"\bdarwaj[ae]\b", r"\bdarwaz[ae]\b", "दरवाजा", "दरवाज़ा"]),
+    ("Window", [r"\bwindow\b", r"\bkhidki\b", "खिड़की"]),
+    ("Lock", [r"\block\b", r"\btala\b", "ताला"]),
+    ("Plumbing/Pipe", [r"\bpipe\b", r"\btap\b", r"\bnal\b", r"\bplumbing\b", "नल", "पाइप"]),
+    ("Furniture", [r"\bsofa\b", r"\bchair\b", r"\bkursi\b", r"\btable\b", r"\bbed\b", r"\balmari\b", r"\bcupboard\b", "कुर्सी", "अलमारी"]),
+    ("Fan/Electrical", [r"\bfan\b", r"\bpankha\b", r"\bbulb\b", r"\btube\s*light\b", r"\bswitch\b", "पंखा"]),
+    ("Wall/Civil", [r"\bwall\b", r"\bdeewar\b", r"\bpaint\b", r"\bceiling\b", r"\btile\b", "दीवार"]),
+    ("TV", [r"\btv\b", r"\btelevision\b", "टीवी"]),
+    ("Laptop/Phone", [r"\blaptop\b", r"\bmobile\b", r"\bphone\b"]),
+    ("Vehicle", [r"\bcar\b", r"\bbike\b", r"\bscooter\b"]),
+]
+
+_NON_LANDMARK_WORDS = {
+    "ac", "fridge", "refrigerator", "washing", "machine", "microwave", "geyser", "ro",
+    "kharab", "hogya", "ho", "gaya", "nahi", "nhi", "problem", "issue", "broken", "leak",
+    "leaking", "cooling", "heating", "noise", "awaz", "smell", "burning", "smoke", "please",
+    "tomorrow", "kal", "today", "aaj", "mera", "meri", "mere", "hai", "theek", "works",
+    "reschedule", "cancel", "confirm", "visit", "slot", "between", "from", "keep", "send",
+    "darwaja", "darwaza", "door", "window", "khidki", "pipe", "tap", "nal", "fan", "pankha",
+    "sofa", "chair", "table", "bed", "lock", "tala", "tv", "laptop", "mobile", "phone", "car", "bike",
+    "hi", "hello", "actually", "will", "not", "home", "come", "sometime", "after", "lunch", "maybe",
+    "how", "much", "cost", "repair", "call", "again", "do", "dont", "mat", "karo",
 }
+
+
+def _pattern_matches(text: str, pattern: str) -> bool:
+    if pattern.startswith("\\b") or "\\" in pattern:
+        return bool(re.search(pattern, text, flags=re.IGNORECASE))
+    return pattern in text
 
 
 def _detect_language(text: str) -> str:
     if re.search(r"[\u0900-\u097F]", text):
         return "hi"
-    hinglish_markers = ["nahi", "kar", "do", "mera", "meri", "hai", "se", "ke", "paas", "mat", "badboo", "baje", "ghar", "kitna"]
+    hinglish_markers = [
+        "nahi", "nhi", "kar", "do", "mera", "meri", "mere", "hai", "se", "ke", "paas",
+        "mat", "badboo", "baje", "ghar", "kitna", "kharab", "hogya", "gaya", "darwaja",
+        "darwaza", "awaz", "aaj", "kal", "chahiye", "bhai", "thik", "theek",
+    ]
     lower_tokens = set(re.findall(r"[a-z]+", text.lower()))
     if len(lower_tokens.intersection(hinglish_markers)) >= 2:
         return "hinglish"
@@ -148,27 +177,43 @@ def _matches_any(text: str, patterns: list[str]) -> bool:
 
 
 def _extract_time_slot(text: str) -> tuple[str | None, str | None, bool]:
+    """Return (canonical_slot, raw_phrase, is_ambiguous).
+
+    Only exact 2-hour operating windows map to canonical slots:
+      09:00-11:00, 11:00-13:00, 14:00-16:00, 16:00-18:00.
+    Any vague phrase ('after lunch, maybe') OR non-standard/3-hour range
+    ('11 se 2', '10 to 12', '5 se 7') is preserved in `raw_phrase` and
+    flagged `is_ambiguous=True` so we NEVER silently ignore it.
+    """
     lower = text.lower()
     slot_patterns = [
-        ("09:00-11:00", r"(0?9\s*(:00)?\s*(to|-|से)\s*11(\s*:00)?\s*(am|बजे)?|09:00-11:00)"),
-        ("11:00-13:00", r"(11\s*(:00)?\s*(to|-|से)\s*(1|13)(\s*:00)?\s*(pm|बजे)?|11:00-13:00)"),
-        ("14:00-16:00", r"((2|14)\s*(:00)?\s*(to|-|से)\s*(4|16)(\s*:00)?\s*(pm|बजे)?|14:00-16:00)"),
-        ("16:00-18:00", r"((4|16)\s*(:00)?\s*(to|-|से)\s*(6|18)(\s*:00)?\s*(pm|बजे)?|16:00-18:00)"),
+        ("09:00-11:00", r"(?<!\d)(0?9(?::00)?\s*(?:to|-|से|\bse\b)\s*11(?::00)?\s*(?:am|बजे)?)(?!\d)"),
+        ("11:00-13:00", r"(?<!\d)(11(?::00)?\s*(?:to|-|से|\bse\b)\s*(?:1|13)(?::00)?\s*(?:pm|बजे)?)(?!\d)"),
+        ("14:00-16:00", r"(?<!\d)((?:2|14)(?::00)?\s*(?:to|-|से|\bse\b)\s*(?:4|16)(?::00)?\s*(?:pm|बजे)?)(?!\d)"),
+        ("16:00-18:00", r"(?<!\d)((?:4|16)(?::00)?\s*(?:to|-|से|\bse\b)\s*(?:6|18)(?::00)?\s*(?:pm|बजे)?)(?!\d)"),
     ]
     for canonical, pat in slot_patterns:
         m = re.search(pat, lower)
         if m:
-            return canonical, m.group(0).strip(), False
+            return canonical, m.group(1).strip(), False
+
+    # Catch non-standard or wider numeric ranges like "11 se 2", "10 to 12", "3-6 pm".
+    custom_range = re.search(
+        r"(?<!\d)(\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s*(?:to|-|से|\bse\b)\s*\d{1,2}(?::\d{2})?\s*(?:am|pm|बजे)?)(?!\d)",
+        lower,
+    )
+    if custom_range:
+        return None, custom_range.group(1).strip(), True
 
     for pat in _AMBIGUOUS_TIME_PATTERNS:
         m = re.search(pat, lower)
         if m:
-            # Capture full clause for clear human handoff context.
             return None, text.strip(), True
     return None, None, False
 
 
 def _extract_landmark(text: str) -> str | None:
+    # 1. Explicit prepositional landmarks (English & Hindi)
     patterns = [
         r"((?:near|opposite|behind|next to|landmark[:\s]+)\s*[A-Za-z0-9\s]+?)(?:[.,;]|$)",
         r"([\u0900-\u097FA-Za-z0-9\s]+?\s+(?:के पास|के पीछे|के सामने))",
@@ -180,20 +225,46 @@ def _extract_landmark(text: str) -> str | None:
             cleaned = re.sub(r"\s+(keep|please|between|works|tomorrow|on|from).*$", "", cleaned, flags=re.IGNORECASE).strip()
             if 3 <= len(cleaned) <= 80:
                 return cleaned
+
+    # 2. Comma-separated locality / area name (e.g., "MERA DARWAJA KHARAB HOGYA, TAGORE TOWN, 11 SE 2")
+    for part in text.split(","):
+        candidate = part.strip(" .;-")
+        if not (3 <= len(candidate) <= 45):
+            continue
+        # Skip time ranges or numeric-only clauses
+        if re.search(r"\d\s*(?:to|-|से|\bse\b)\s*\d", candidate, flags=re.IGNORECASE):
+            continue
+        tokens = re.findall(r"[a-z]+", candidate.lower())
+        if not tokens or len(tokens) > 5:
+            continue
+        if any(t in _NON_LANDMARK_WORDS for t in tokens):
+            continue
+        # Normalize ALL-CAPS like "TAGORE TOWN" -> "Tagore Town"
+        return candidate.title() if candidate.isupper() else candidate
     return None
 
 
-def _extract_appliance(text: str, default_appliance: str | None) -> str | None:
-    lower = text.lower()
-    for key, label in _APPLIANCE_MAP.items():
-        if key in lower:
-            return label
-    return default_appliance
+def _extract_appliance_info(text: str, default_appliance: str | None) -> tuple[str | None, bool, bool]:
+    """Return (appliance_label, unsupported_item, appliance_mismatch).
+
+    Checks word-boundary patterns for known appliances first, then unsupported
+    items (e.g., door/darwaja). Only falls back to `default_appliance` when the
+    message mentions no item at all.
+    """
+    for label, patterns in _APPLIANCE_PATTERNS:
+        if any(_pattern_matches(text, p) for p in patterns):
+            mismatch = bool(default_appliance and label.lower() != default_appliance.lower())
+            return label, False, mismatch
+
+    for label, patterns in _UNSUPPORTED_ITEM_PATTERNS:
+        if any(_pattern_matches(text, p) for p in patterns):
+            return label, True, True
+
+    return default_appliance, False, False
 
 
 def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
     """Parse formatted ChatPromptValue offline while honoring the real LangChain chain."""
-    # Extract the original user message & context from the last HumanMessage.
     human_text = prompt_value.to_messages()[-1].content
     appliance_m = re.search(r"Booked appliance:\s*(.*)", human_text)
     status_m = re.search(r"Calling step outcome:\s*(.*)", human_text)
@@ -204,7 +275,7 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
     text = msg_m.group(1).strip() if msg_m else ""
 
     language = _detect_language(text)
-    appliance = _extract_appliance(text, default_appliance)
+    appliance, unsupported_item, appliance_mismatch = _extract_appliance_info(text, default_appliance)
     landmark = _extract_landmark(text)
     slot, raw_time, is_ambiguous = _extract_time_slot(text)
 
@@ -213,7 +284,7 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
         return ExtractedRepairDetails(
             language=language,
             intent="DND_OPT_OUT",
-            appliance=appliance,
+            appliance=None,
             problem_description=None,
             address_landmark=None,
             preferred_time_slot=None,
@@ -221,6 +292,8 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
             is_time_ambiguous=False,
             urgency="LOW",
             safety_hazard=False,
+            unsupported_item=False,
+            appliance_mismatch=False,
             customer_question=None,
             needs_human=False,
             confidence=0.99,
@@ -239,6 +312,8 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
             is_time_ambiguous=False,
             urgency="EMERGENCY",
             safety_hazard=True,
+            unsupported_item=unsupported_item,
+            appliance_mismatch=appliance_mismatch,
             customer_question=None,
             needs_human=True,
             confidence=0.98,
@@ -257,6 +332,8 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
             is_time_ambiguous=False,
             urgency="LOW",
             safety_hazard=False,
+            unsupported_item=False,
+            appliance_mismatch=False,
             customer_question=None,
             needs_human=False,
             confidence=0.97,
@@ -265,27 +342,29 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
     # 4. Customer question (route to RAG)
     question_text = None
     if _matches_any(text, _QUESTION_PATTERNS):
-        # Extract the sentence containing the question if multiple sentences exist.
         parts = [p.strip() for p in re.split(r"(?<=[.?!])\s+", text) if p.strip()]
         q_parts = [p for p in parts if _matches_any(p, _QUESTION_PATTERNS)]
         question_text = q_parts[0] if q_parts else text.strip()
 
-    # 5. Ambiguous time slot -> do not guess, pass to human
-    if is_ambiguous:
+    # 5. Unsupported item, appliance mismatch, OR ambiguous/non-standard time slot -> human handoff!
+    if unsupported_item or appliance_mismatch or is_ambiguous:
+        conf = 0.55 if (unsupported_item and is_ambiguous) else 0.62
         return ExtractedRepairDetails(
             language=language,
             intent="UNCLEAR",
             appliance=appliance,
             problem_description=text.strip(),
             address_landmark=landmark,
-            preferred_time_slot=None,
+            preferred_time_slot=slot,
             raw_time_preference=raw_time,
-            is_time_ambiguous=True,
+            is_time_ambiguous=is_ambiguous,
             urgency="LOW",
             safety_hazard=False,
+            unsupported_item=unsupported_item,
+            appliance_mismatch=appliance_mismatch,
             customer_question=question_text,
             needs_human=True,
-            confidence=0.62,
+            confidence=conf,
         )
 
     if question_text and not slot:
@@ -300,6 +379,8 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
             is_time_ambiguous=False,
             urgency="LOW",
             safety_hazard=False,
+            unsupported_item=False,
+            appliance_mismatch=False,
             customer_question=question_text,
             needs_human=False,  # RAG decides whether to answer or escalate
             confidence=0.91,
@@ -317,6 +398,8 @@ def _mock_structured_extract(prompt_value: Any) -> ExtractedRepairDetails:
         is_time_ambiguous=False,
         urgency="MEDIUM",
         safety_hazard=False,
+        unsupported_item=False,
+        appliance_mismatch=False,
         customer_question=question_text,
         needs_human=False,
         confidence=0.93 if (appliance and (slot or landmark)) else 0.78,

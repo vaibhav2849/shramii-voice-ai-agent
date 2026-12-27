@@ -39,8 +39,10 @@ class ExtractedRepairDetails(BaseModel):
     is_time_ambiguous: bool = Field(default=False, description="True if time preference is vague (e.g., 'after lunch, maybe').")
     urgency: Urgency = Field(default="MEDIUM", description="Urgency level; EMERGENCY for smoke/burning smell/sparks/shock.")
     safety_hazard: bool = Field(default=False, description="True if customer reports fire, smoke, burning smell, sparks, or shock.")
+    unsupported_item: bool = Field(default=False, description="True if the reported item is not a serviced home appliance (e.g., door/darwaja, furniture, vehicle).")
+    appliance_mismatch: bool = Field(default=False, description="True if the mentioned appliance/item differs from the booked visit appliance.")
     customer_question: str | None = Field(default=None, description="Question asked by customer that should go to RAG.")
-    needs_human: bool = Field(default=False, description="True if ambiguous, emergency, or outside bot capability.")
+    needs_human: bool = Field(default=False, description="True if ambiguous, emergency, mismatch, unsupported item, or outside bot capability.")
     confidence: float = Field(default=0.85, ge=0.0, le=1.0, description="Extraction confidence between 0 and 1.")
 
 

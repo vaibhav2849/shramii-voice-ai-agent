@@ -168,15 +168,24 @@ def run_decision_agent(state: VoiceAgentState, store: DataStore) -> dict:
         )
         return {"decision": decision.model_dump(), "final_message": rag.get("answer") or decision.reason, "node_history": node_history, "transcript": transcript}
 
-    # 7. Ambiguous time slot (Test Case 4: "sometime after lunch, maybe")
-    if details.get("is_time_ambiguous") or intent == "UNCLEAR":
-        raw_time = details.get("raw_time_preference") or state.get("follow_up_text")
+    # 7. Unsupported item, appliance mismatch, OR ambiguous/non-standard time slot -> human handoff!
+    if details.get("unsupported_item") or details.get("appliance_mismatch") or details.get("is_time_ambiguous") or intent == "UNCLEAR":
+        reasons = []
+        if details.get("unsupported_item"):
+            reasons.append(f"Unsupported item '{details.get('appliance')}' reported (booked {appliance})")
+        elif details.get("appliance_mismatch"):
+            reasons.append(f"Appliance mismatch: reported '{details.get('appliance')}' vs booked '{appliance}'")
+        if details.get("is_time_ambiguous"):
+            raw_time = details.get("raw_time_preference") or state.get("follow_up_text")
+            reasons.append(f"Time preference '{raw_time}' is ambiguous or outside standard 2-hour slots")
+        if not reasons:
+            reasons.append("Follow-up details unclear and require confirmation")
         store.update_visit(visit_id, status="HUMAN_HANDOFF", landmark=landmark, problem_summary=problem)
         decision = AgentDecision(
             action="HUMAN_HANDOFF",
             priority="P2",
             human_handoff=True,
-            reason=f"Preferred time slot is ambiguous ('{raw_time}'); human agent must confirm exact 2-hour window.",
+            reason="; ".join(reasons) + "; escalated to human agent.",
         )
         return {"decision": decision.model_dump(), "final_message": state.get("detail_reply") or decision.reason, "node_history": node_history, "transcript": transcript}
 

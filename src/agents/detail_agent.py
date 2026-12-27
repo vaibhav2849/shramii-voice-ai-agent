@@ -69,10 +69,18 @@ def run_detail_agent(
     elif details.customer_question:
         reply = "Let me check our FAQ and price list for that question."
         next_route = "rag_agent"
-    elif details.is_time_ambiguous:
+    elif details.unsupported_item or details.appliance_mismatch or details.is_time_ambiguous:
+        issues = []
+        if details.unsupported_item:
+            issues.append(f"'{details.appliance}' is not a supported home appliance (booked visit is for {state.get('appliance')})")
+        elif details.appliance_mismatch:
+            issues.append(f"mentioned '{details.appliance}' which differs from your booked {state.get('appliance')}")
+        if details.is_time_ambiguous:
+            issues.append(f"time '{details.raw_time_preference}' does not match a standard 2-hour slot (09:00-11:00, 11:00-13:00, 14:00-16:00, 16:00-18:00)")
         reply = (
-            "I couldn't confirm an exact 2-hour slot from that message. "
-            "I'm passing your request to a human agent so they can confirm the right time with you."
+            "I need a human agent to review this before confirming because "
+            + " and ".join(issues)
+            + "."
         )
         next_route = "decision_agent"
     else:

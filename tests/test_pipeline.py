@@ -193,3 +193,97 @@ def test_finetuning_jsonl_has_10_valid_examples():
         assert "messages" in obj and len(obj["messages"]) == 3
         assistant_json = json.loads(obj["messages"][2]["content"])
         assert "language" in assistant_json and "intent" in assistant_json
+
+
+def test_unsupported_item_hinglish_locality_and_nonstandard_slot(tmp_path: Path):
+    settings = Settings(project_root=ROOT, llm_provider="mock", db_backend="local")
+    store = DataStore(settings, runtime_name=f"pytest_darwaja_{tmp_path.name}")
+    store.reset_and_seed(TECHNICIANS, CUSTOMERS, INITIAL_VISITS, WAITING_LIST, settings.visit_date)
+    app = build_voice_agent_graph(settings, store)
+    ctx = store.get_visit_context("V006")  # Booked for AC, 11:00-13:00
+    out = app.invoke(
+        {
+            "run_id": "pytest-darwaja",
+            "visit_id": ctx["visit_id"],
+            "customer_id": ctx["customer_id"],
+            "customer_name": ctx["customer_name"],
+            "visit_date": ctx["visit_date"],
+            "appliance": ctx["appliance"],
+            "booked_slot": ctx["booked_slot"],
+            "assigned_technician_id": ctx["assigned_technician_id"],
+            "customer_do_not_call": False,
+            "dtmf_input": "1",
+            "follow_up_text": "MERA DARWAJA KHARAB HOGYA , TAGORE TOWN,11 SE 2",
+            "transcript": [],
+            "node_history": [],
+        }
+    )
+    d = out["extracted_details"]
+    assert d["appliance"] == "Door"
+    assert d["unsupported_item"] is True
+    assert d["appliance_mismatch"] is True
+    assert d["address_landmark"] == "Tagore Town"
+    assert d["raw_time_preference"] == "11 se 2"
+    assert d["preferred_time_slot"] is None
+    assert d["is_time_ambiguous"] is True
+    assert out["decision"]["action"] == "HUMAN_HANDOFF"
+    assert out["decision"]["human_handoff"] is True
+    store.close()
+
+
+def test_word_boundary_no_false_ac_or_ro_match(tmp_path: Path):
+    settings = Settings(project_root=ROOT, llm_provider="mock", db_backend="local")
+    store = DataStore(settings, runtime_name=f"pytest_wb_{tmp_path.name}")
+    store.reset_and_seed(TECHNICIANS, CUSTOMERS, INITIAL_VISITS, WAITING_LIST, settings.visit_date)
+    app = build_voice_agent_graph(settings, store)
+    ctx = store.get_visit_context("V002")  # Washing Machine
+    out = app.invoke(
+        {
+            "run_id": "pytest-wb",
+            "visit_id": ctx["visit_id"],
+            "customer_id": ctx["customer_id"],
+            "customer_name": ctx["customer_name"],
+            "visit_date": ctx["visit_date"],
+            "appliance": ctx["appliance"],
+            "booked_slot": ctx["booked_slot"],
+            "assigned_technician_id": ctx["assigned_technician_id"],
+            "customer_do_not_call": False,
+            "dtmf_input": "1",
+            "follow_up_text": "There is a problem with my machine from yesterday, back side gate, 9 to 11 am.",
+            "transcript": [],
+            "node_history": [],
+        }
+    )
+    assert out["extracted_details"]["appliance"] == "Washing Machine"
+    assert out["decision"]["action"] == "CONFIRMED"
+    store.close()
+
+
+def test_appliance_mismatch_routes_to_human(tmp_path: Path):
+    settings = Settings(project_root=ROOT, llm_provider="mock", db_backend="local")
+    store = DataStore(settings, runtime_name=f"pytest_mismatch_{tmp_path.name}")
+    store.reset_and_seed(TECHNICIANS, CUSTOMERS, INITIAL_VISITS, WAITING_LIST, settings.visit_date)
+    app = build_voice_agent_graph(settings, store)
+    ctx = store.get_visit_context("V001")  # Booked AC
+    out = app.invoke(
+        {
+            "run_id": "pytest-mismatch",
+            "visit_id": ctx["visit_id"],
+            "customer_id": ctx["customer_id"],
+            "customer_name": ctx["customer_name"],
+            "visit_date": ctx["visit_date"],
+            "appliance": ctx["appliance"],
+            "booked_slot": ctx["booked_slot"],
+            "assigned_technician_id": ctx["assigned_technician_id"],
+            "customer_do_not_call": False,
+            "dtmf_input": "1",
+            "follow_up_text": "My fridge is not cooling, near Civil Lines, 9 to 11 am.",
+            "transcript": [],
+            "node_history": [],
+        }
+    )
+    assert out["extracted_details"]["appliance"] == "Refrigerator"
+    assert out["extracted_details"]["appliance_mismatch"] is True
+    assert out["extracted_details"]["unsupported_item"] is False
+    assert out["decision"]["action"] == "HUMAN_HANDOFF"
+    store.close()
