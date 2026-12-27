@@ -104,7 +104,6 @@ shramii-voice-ai-agent/
 │   ├── integration_design.html    # Task 4: One-page visual printable diagram (PDF-ready)
 │   ├── test_case_results.md       # Generated results for all 8 test cases
 │   ├── traces/                    # successful_trace.json & failed_trace.json
-│   ├── demo_script_3min.md        # Script for recording the 3-min demo video
 │   └── review_guide_20min.md      # Prep guide to explain every part in the 20-min review
 ├── docker-compose.yml
 ├── requirements.txt
