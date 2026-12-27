@@ -7,7 +7,7 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
 | 1 | Wrong key pressed (7) | `calling_agent -> decision_agent -> human_handoff -> save_audit` | `HUMAN_HANDOFF` | Yes (P2) | Invalid DTMF key '7' pressed with no valid retry; escalated to human for callback. |
 | 2 | No answer | `calling_agent -> decision_agent -> save_audit` | `NO_ANSWER_HOLD` | No | Customer did not answer; holding slot temporarily and queued for retry call before release. |
 | 3 | Presses 1, then says 'Actually, I will not be home' | `calling_agent -> detail_agent -> decision_agent -> save_audit` | `CANCELLED_SLOT_FREED` | No | Confirmed initially then stated unavailable; cancelled visit and backfilled slot 09:00-11:00 from waitlist (W001 (Siddharth Rao)). |
-| 4 | Says 'Come sometime after lunch, maybe' | `calling_agent -> detail_agent -> decision_agent -> human_handoff -> save_audit` | `HUMAN_HANDOFF` | Yes (P2) | Preferred time slot is ambiguous ('Come sometime after lunch, maybe'); human agent must confirm exact 2-hour window. |
+| 4 | Says 'Come sometime after lunch, maybe' | `calling_agent -> detail_agent -> decision_agent -> human_handoff -> save_audit` | `HUMAN_HANDOFF` | Yes (P2) | Time preference 'Come sometime after lunch, maybe' is ambiguous or outside standard 2-hour slots; escalated to human agent. |
 | 5 | Asks for a slot that is already full | `calling_agent -> detail_agent -> decision_agent -> human_handoff -> save_audit` | `HUMAN_HANDOFF` | Yes (P1) | Requested slot 09:00-11:00 is fully booked (3/3 technicians); offered open alternatives (14:00-16:00, 16:00-18:00) and escalated. |
 | 6 | Reports a burning smell from the appliance | `calling_agent -> detail_agent -> decision_agent -> human_handoff -> save_audit` | `URGENT_HUMAN_HANDOFF` | Yes (P0) | Urgent safety hazard reported (There is a burning smell coming from the geyser!); bypassed normal schedule and escalated immediately to human. |
 | 7 | Asks 'How much will the repair cost?' | `calling_agent -> detail_agent -> rag_agent -> decision_agent -> human_handoff -> save_audit` | `HUMAN_HANDOFF` | Yes (P1) | Customer asked a question not covered in FAQ/price list (exact repair cost unknown); escalated to human. |
@@ -45,6 +45,8 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
   "is_time_ambiguous": false,
   "urgency": "LOW",
   "safety_hazard": false,
+  "unsupported_item": false,
+  "appliance_mismatch": false,
   "customer_question": null,
   "needs_human": false,
   "confidence": 0.97
@@ -54,8 +56,8 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
 ### Case 4: Says 'Come sometime after lunch, maybe'
 - **Visit:** `V005` | **DTMF:** `3` | **Follow-up:** `Come sometime after lunch, maybe`
 - **Saved `call_responses` types:** `['RESCHEDULE', 'FOLLOW_UP_TEXT']` | **DND Flagged:** `False`
-- **Agent final message:** I couldn't confirm an exact 2-hour slot from that message. I'm passing your request to a human agent so they can confirm the right time with you.
-- **Decision:** `HUMAN_HANDOFF` (`P2`) — Preferred time slot is ambiguous ('Come sometime after lunch, maybe'); human agent must confirm exact 2-hour window.
+- **Agent final message:** I need a human agent to review this before confirming because time 'Come sometime after lunch, maybe' does not match a standard 2-hour slot (09:00-11:00, 11:00-13:00, 14:00-16:00, 16:00-18:00).
+- **Decision:** `HUMAN_HANDOFF` (`P2`) — Time preference 'Come sometime after lunch, maybe' is ambiguous or outside standard 2-hour slots; escalated to human agent.
 
 ```json
 {
@@ -69,6 +71,8 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
   "is_time_ambiguous": true,
   "urgency": "LOW",
   "safety_hazard": false,
+  "unsupported_item": false,
+  "appliance_mismatch": false,
   "customer_question": null,
   "needs_human": true,
   "confidence": 0.62
@@ -93,6 +97,8 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
   "is_time_ambiguous": false,
   "urgency": "MEDIUM",
   "safety_hazard": false,
+  "unsupported_item": false,
+  "appliance_mismatch": false,
   "customer_question": null,
   "needs_human": false,
   "confidence": 0.93
@@ -117,6 +123,8 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
   "is_time_ambiguous": false,
   "urgency": "EMERGENCY",
   "safety_hazard": true,
+  "unsupported_item": false,
+  "appliance_mismatch": false,
   "customer_question": null,
   "needs_human": true,
   "confidence": 0.98
@@ -141,6 +149,8 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
   "is_time_ambiguous": false,
   "urgency": "LOW",
   "safety_hazard": false,
+  "unsupported_item": false,
+  "appliance_mismatch": false,
   "customer_question": "How much will the repair cost?",
   "needs_human": false,
   "confidence": 0.91
@@ -168,7 +178,7 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
 {
   "language": "en",
   "intent": "DND_OPT_OUT",
-  "appliance": "Refrigerator",
+  "appliance": null,
   "problem_description": null,
   "address_landmark": null,
   "preferred_time_slot": null,
@@ -176,6 +186,8 @@ Run date: `2026-12-29` | LLM mode: `mock` | DB backend: `local`
   "is_time_ambiguous": false,
   "urgency": "LOW",
   "safety_hazard": false,
+  "unsupported_item": false,
+  "appliance_mismatch": false,
   "customer_question": null,
   "needs_human": false,
   "confidence": 0.99

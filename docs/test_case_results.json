@@ -69,6 +69,8 @@
       "is_time_ambiguous": false,
       "urgency": "LOW",
       "safety_hazard": false,
+      "unsupported_item": false,
+      "appliance_mismatch": false,
       "customer_question": null,
       "needs_human": false,
       "confidence": 0.97
@@ -93,8 +95,8 @@
     "human_handoff": true,
     "freed_slot_backfilled_by": null,
     "suggested_alternatives": [],
-    "one_line_reason": "Preferred time slot is ambiguous ('Come sometime after lunch, maybe'); human agent must confirm exact 2-hour window.",
-    "agent_final_message": "I couldn't confirm an exact 2-hour slot from that message. I'm passing your request to a human agent so they can confirm the right time with you.",
+    "one_line_reason": "Time preference 'Come sometime after lunch, maybe' is ambiguous or outside standard 2-hour slots; escalated to human agent.",
+    "agent_final_message": "I need a human agent to review this before confirming because time 'Come sometime after lunch, maybe' does not match a standard 2-hour slot (09:00-11:00, 11:00-13:00, 14:00-16:00, 16:00-18:00).",
     "extracted_json": {
       "language": "en",
       "intent": "UNCLEAR",
@@ -106,6 +108,8 @@
       "is_time_ambiguous": true,
       "urgency": "LOW",
       "safety_hazard": false,
+      "unsupported_item": false,
+      "appliance_mismatch": false,
       "customer_question": null,
       "needs_human": true,
       "confidence": 0.62
@@ -146,6 +150,8 @@
       "is_time_ambiguous": false,
       "urgency": "MEDIUM",
       "safety_hazard": false,
+      "unsupported_item": false,
+      "appliance_mismatch": false,
       "customer_question": null,
       "needs_human": false,
       "confidence": 0.93
@@ -183,6 +189,8 @@
       "is_time_ambiguous": false,
       "urgency": "EMERGENCY",
       "safety_hazard": true,
+      "unsupported_item": false,
+      "appliance_mismatch": false,
       "customer_question": null,
       "needs_human": true,
       "confidence": 0.98
@@ -220,6 +228,8 @@
       "is_time_ambiguous": false,
       "urgency": "LOW",
       "safety_hazard": false,
+      "unsupported_item": false,
+      "appliance_mismatch": false,
       "customer_question": "How much will the repair cost?",
       "needs_human": false,
       "confidence": 0.91
@@ -256,7 +266,7 @@
     "extracted_json": {
       "language": "en",
       "intent": "DND_OPT_OUT",
-      "appliance": "Refrigerator",
+      "appliance": null,
       "problem_description": null,
       "address_landmark": null,
       "preferred_time_slot": null,
@@ -264,6 +274,8 @@
       "is_time_ambiguous": false,
       "urgency": "LOW",
       "safety_hazard": false,
+      "unsupported_item": false,
+      "appliance_mismatch": false,
       "customer_question": null,
       "needs_human": false,
       "confidence": 0.99
