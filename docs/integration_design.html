@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shramii Voice AI Agent — One-Page Integration Design</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 20px; background: #f4f6f9; color: #1a2233;
+    }
+    .page {
+      max-width: 1120px; margin: 0 auto; background: #fff;
+      border-radius: 10px; padding: 22px 26px; box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+    }
+    header {
+      display: flex; justify-content: space-between; align-items: baseline;
+      border-bottom: 2px solid #2563eb; padding-bottom: 8px; margin-bottom: 14px;
+    }
+    header h1 { margin: 0; font-size: 20px; color: #0f172a; }
+    header span { font-size: 12px; color: #475569; font-weight: 600; }
+    .diagram {
+      display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 14px;
+      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
+      padding: 14px; margin-bottom: 14px;
+    }
+    .zone {
+      border: 1px dashed #94a3b8; border-radius: 8px; padding: 10px; background: #fff;
+    }
+    .zone-title {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+      font-weight: 700; color: #2563eb; margin-bottom: 8px;
+    }
+    .box {
+      border: 1px solid #cbd5e1; border-left: 4px solid #2563eb;
+      border-radius: 6px; padding: 7px 9px; margin-bottom: 7px; font-size: 11.5px;
+      background: #ffffff;
+    }
+    .box.db { border-left-color: #059669; }
+    .box.alert { border-left-color: #dc2626; }
+    .box.warn { border-left-color: #d97706; }
+    .box strong { display: block; color: #0f172a; font-size: 12px; margin-bottom: 2px; }
+    .flow-note {
+      grid-column: 1 / -1; text-align: center; font-size: 11px; color: #334155;
+      background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 5px 8px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    section {
+      border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px;
+    }
+    section h2 {
+      font-size: 13px; margin: 0 0 7px 0; color: #1e3a8a;
+      border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 10.8px; }
+    th, td { text-align: left; padding: 4px 5px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+    th { background: #f8fafc; color: #334155; font-weight: 700; }
+    ul { margin: 0; padding-left: 16px; font-size: 11px; line-height: 1.48; }
+    code { background: #f1f5f9; padding: 1px 4px; border-radius: 3px; font-size: 10.5px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .page { box-shadow: none; padding: 10px; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Voice AI Agent — Production Integration Design</h1>
+      <span>Shramii AI/ML Intern Assignment · Task 4 (One-Page Architecture)</span>
+    </header>
+
+    <div class="diagram">
+      <div class="zone">
+        <div class="zone-title">Existing Booking Platform</div>
+        <div class="box"><strong>Evening Scheduler (6 PM)</strong>Fetches tomorrow's unconfirmed visits &amp; triggers batch call campaign.</div>
+        <div class="box"><strong>Booking REST API</strong>Updates confirmed / rescheduled / cancelled status &amp; exposes live slots.</div>
+        <div class="box alert"><strong>Human Support CRM</strong>Zendesk / Freshdesk queue receiving P0 (safety), P1 (full slot / RAG miss), P2 tickets.</div>
+      </div>
+
+      <div class="zone">
+        <div class="zone-title">Voice AI Service (LangGraph + FastAPI)</div>
+        <div class="box"><strong>Telephony Provider (Twilio / Exotel)</strong>Places outbound call, captures DTMF (1/2/3/wrong) &amp; Hindi/English STT.</div>
+        <div class="box warn"><strong>Webhook Gateway + Idempotency</strong>Verifies signature, checks DND flag, deduplicates by <code>call_sid + event_id</code>.</div>
+        <div class="box"><strong>LangGraph StateGraph</strong><code>calling_agent</code> → <code>detail_agent</code> (LangChain JSON) → <code>rag_agent</code> → <code>decision_agent</code> → <code>human_handoff</code>.</div>
+        <div class="box"><strong>LangSmith Observability</strong>Traces every node, latency, structured JSON output &amp; error alerts.</div>
+      </div>
+
+      <div class="zone">
+        <div class="zone-title">Data &amp; Reliability Layer</div>
+        <div class="box db"><strong>PostgreSQL (Source of Truth)</strong><code>customers</code> (DND), <code>visits</code>, <code>technicians</code>, <code>waiting_list</code>, <code>call_responses</code>, <code>final_schedule</code>.</div>
+        <div class="box db"><strong>MongoDB (Audit &amp; Flexible Logs)</strong><code>call_logs</code>: transcript, bilingual JSON, RAG citations, decision reasons, <code>trace_id</code>.</div>
+        <div class="box warn"><strong>Retry Queue / DLQ (SQS / Redis)</strong>Handles 5xx, LLM timeouts &amp; no-answer callbacks with exponential backoff.</div>
+      </div>
+
+      <div class="flow-note">
+        <strong>End-to-End Flow:</strong> Scheduler (1) → Gateway checks DND &amp; dials via Twilio/Exotel (2) → Webhooks invoke LangGraph (3–4) → Atomic Postgres slot lock + Mongo audit log (5–6) → Booking API PATCH &amp; CRM escalation ticket (7–8)
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section>
+        <h2>1. APIs &amp; Webhooks</h2>
+        <table>
+          <thead><tr><th>Endpoint</th><th>Direction</th><th>Responsibility</th></tr></thead>
+          <tbody>
+            <tr><td><code>POST /campaigns/confirm</code></td><td>Platform → AI</td><td>Starts confirmation batch for tomorrow's visits.</td></tr>
+            <tr><td><code>GET /slots/availability</code></td><td>AI → Platform</td><td>Reads open technicians before confirming/rescheduling.</td></tr>
+            <tr><td><code>PATCH /bookings/{id}</code></td><td>AI → Platform</td><td>Commits final status (<code>Idempotency-Key</code> required).</td></tr>
+            <tr><td><code>POST /tickets/escalate</code></td><td>AI → CRM</td><td>Creates P0/P1/P2 human handoff ticket with reason.</td></tr>
+            <tr><td><code>POST /webhooks/dtmf</code></td><td>Twilio → AI</td><td>Receives keypress (1/2/3/wrong key); saves response.</td></tr>
+            <tr><td><code>POST /webhooks/transcript</code></td><td>Twilio → AI</td><td>Receives Hindi/English speech text for Detail + RAG.</td></tr>
+            <tr><td><code>POST /webhooks/status</code></td><td>Twilio → AI</td><td>Handles <code>no-answer</code>, <code>busy</code>, <code>failed</code>; schedules retry.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>2. Database Tables &amp; Failure Handling</h2>
+        <ul>
+          <li><strong>No Double-Booking:</strong> PostgreSQL enforces <code>UNIQUE (technician_id, visit_date, time_slot)</code> on <code>final_schedule</code>. Concurrent conflicts raise a unique violation and auto-route to open alternatives or a P1 human ticket.</li>
+          <li><strong>Why Both DBs:</strong> Postgres guarantees ACID consistency for schedules, waitlist &amp; DND flags. MongoDB stores nested, evolving transcripts, bilingual JSON &amp; agent decision logs (queryable by <code>decision_log.human_handoff: true</code>).</li>
+          <li><strong>Retries &amp; DLQ:</strong> Webhook duplicates are dropped via <code>call_sid + attempt_no</code>. Failed API/LLM calls go to DLQ with backoff (1m → 5m → 15m, max 3).</li>
+          <li><strong>Fail-Safe AI:</strong> Low RAG confidence, unknown repair costs, or invalid LLM JSON never guess a slot or price — they abstain and escalate to a human agent.</li>
+          <li><strong>Safety &amp; Compliance:</strong> Pre-call DND check blocks opted-out numbers permanently. Emergency phrases (<em>burning smell, smoke, spark</em>) skip scheduling and trigger immediate P0 human alert.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Core agent & orchestration stack
+langgraph>=0.2.60
+langchain>=0.3.14
+langchain-core>=0.3.28
+langsmith>=0.2.10
+pydantic>=2.9.0
+python-dotenv>=1.0.1
+
+# Optional real LLM providers (used when LLM_PROVIDER=openai or gemini)
+langchain-openai>=0.2.14
+langchain-google-genai>=2.0.7
+
+# Databases (PostgreSQL + MongoDB)
+psycopg[binary]>=3.2.3
+pymongo>=4.10.1
+
+# Testing
+pytest>=8.3.4
