@@ -103,8 +103,7 @@ shramii-voice-ai-agent/
 │   ├── integration_design.md      # Task 4: One-page integration design (markdown)
 │   ├── integration_design.html    # Task 4: One-page visual printable diagram (PDF-ready)
 │   ├── test_case_results.md       # Generated results for all 8 test cases
-│   ├── traces/                    # successful_trace.json & failed_trace.json
-│   └── review_guide_20min.md      # Prep guide to explain every part in the 20-min review
+│   └── traces/                    # successful_trace.json & failed_trace.json
 ├── docker-compose.yml
 ├── requirements.txt
 └── .env.example
